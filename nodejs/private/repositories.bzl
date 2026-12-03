@@ -285,22 +285,97 @@ nodejs_v8_repository = repository_rule(
     },
 )
 
-def _use_vendored_crates(repository_ctx):
-    patches = ["", "[patch.crates-io]"]
-    for directory in sorted(repository_ctx.path("vendor").readdir(), key = str):
-        manifest = repository_ctx.read(directory.get_child("Cargo.toml"))
-        package = manifest.split("[package]\n", 1)[1].split("\n[", 1)[0]
-        name = package.split('name = "', 1)[1].split('"', 1)[0]
-        patches.append('{} = {{ path = "vendor/{}" }}'.format(name, directory.basename))
-    repository_ctx.file("Cargo.toml", repository_ctx.read("Cargo.toml") + "\n".join(patches) + "\n")
+_CRATES_IO_SOURCE_LINE = 'source = "registry+https://github.com/rust-lang/crates.io-index"'
+_HEX_DIGITS = {
+    "0": True,
+    "1": True,
+    "2": True,
+    "3": True,
+    "4": True,
+    "5": True,
+    "6": True,
+    "7": True,
+    "8": True,
+    "9": True,
+    "a": True,
+    "b": True,
+    "c": True,
+    "d": True,
+    "e": True,
+    "f": True,
+}
 
-    # Node ships checksum-free vendored crates; resolve them as local packages.
-    lockfile = repository_ctx.read("Cargo.lock")
-    repository_ctx.file("Cargo.lock", "\n".join([
-        line
-        for line in lockfile.split("\n")
-        if not line.startswith("source = ")
-    ]))
+def _is_sha256_hex(value):
+    if len(value) != 64:
+        return False
+    for index in range(len(value)):
+        if value[index] not in _HEX_DIGITS:
+            return False
+    return True
+
+def _install_checksummed_cargo_lock(repository_ctx):
+    # Node.js ships a checksum-free Cargo.lock alongside vendored crates.
+    # Install the verified checksummed overlay so rules_rs resolves reproducible
+    # crates.io repositories instead of local path patches.
+    upstream_lines = repository_ctx.read("Cargo.lock").splitlines()
+    overlay_lines = repository_ctx.read(repository_ctx.attr.cargo_lock).splitlines()
+
+    stripped_lines = []
+    expect_checksum = False
+    for line in overlay_lines:
+        if expect_checksum:
+            if not (line.startswith('checksum = "') and line.endswith('"')):
+                fail(
+                    "Expected a crates.io checksum line in {}; regenerate with: bazel run //tools/crates_lock:generate".format(
+                        repository_ctx.attr.cargo_lock,
+                    ),
+                )
+            checksum = line[len('checksum = "'):-1]
+            if not _is_sha256_hex(checksum):
+                fail(
+                    "Invalid SHA-256 checksum {} in {}".format(
+                        repr(checksum),
+                        repository_ctx.attr.cargo_lock,
+                    ),
+                )
+            expect_checksum = False
+            continue
+
+        if line.startswith("checksum = "):
+            fail(
+                "Unexpected checksum line in {}: {}".format(
+                    repository_ctx.attr.cargo_lock,
+                    repr(line),
+                ),
+            )
+
+        if line.startswith("source = ") and line != _CRATES_IO_SOURCE_LINE:
+            fail(
+                "Unsupported crate source in {}: {}".format(
+                    repository_ctx.attr.cargo_lock,
+                    repr(line),
+                ),
+            )
+
+        stripped_lines.append(line)
+        if line == _CRATES_IO_SOURCE_LINE:
+            expect_checksum = True
+
+    if expect_checksum:
+        fail(
+            "Missing trailing crates.io checksum line in {}; regenerate with: bazel run //tools/crates_lock:generate".format(
+                repository_ctx.attr.cargo_lock,
+            ),
+        )
+
+    if stripped_lines != upstream_lines:
+        fail(
+            "Checked-in {} does not match upstream deps/crates/Cargo.lock; regenerate with: bazel run //tools/crates_lock:generate".format(
+                repository_ctx.attr.cargo_lock,
+            ),
+        )
+
+    repository_ctx.file("Cargo.lock", "\n".join(overlay_lines) + "\n")
 
 def _nodejs_crates_repository_impl(repository_ctx):
     repository_ctx.download_and_extract(
@@ -312,18 +387,20 @@ def _nodejs_crates_repository_impl(repository_ctx):
         ".cargo/config.toml",
         "Cargo.lock",
         "Cargo.toml",
-        "vendor/temporal_capi-v0_2/Cargo.toml",
-        "vendor/temporal_rs-v0_2/Cargo.toml",
+        "src/lib.rs",
+        "vendor/temporal_capi-v0_2/bindings/cpp",
     ]:
         if not repository_ctx.path(path).exists:
             fail("Node.js Rust crates are missing {}".format(path))
-    _use_vendored_crates(repository_ctx)
-    repository_ctx.symlink(repository_ctx.attr.build_file, "BUILD.bazel")
+    _install_checksummed_cargo_lock(repository_ctx)
+    repository_ctx.file("BUILD.bazel", repository_ctx.read(repository_ctx.attr.build_file))
+    return repository_ctx.repo_metadata(reproducible = True)
 
 nodejs_crates_repository = repository_rule(
     implementation = _nodejs_crates_repository_impl,
     attrs = {
         "build_file": attr.label(mandatory = True, allow_single_file = True),
+        "cargo_lock": attr.label(mandatory = True, allow_single_file = True),
         "sha256": attr.string(mandatory = True),
         "strip_prefix": attr.string(mandatory = True),
         "urls": attr.string_list(mandatory = True),

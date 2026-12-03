@@ -1,6 +1,7 @@
 """Exact supported Node.js release records."""
 
 def _nodejs_release(
+        crates_cargo_lock,
         crates_repository_name,
         doc_dependencies_repository_name,
         doc_package_lock_sha256,
@@ -22,6 +23,7 @@ def _nodejs_release(
         int(part)
 
     return struct(
+        crates_cargo_lock = crates_cargo_lock,
         crates_repository_name = crates_repository_name,
         crates_strip_prefix = "node-v{}/deps/crates".format(release),
         doc_dependencies_repository_name = doc_dependencies_repository_name,
@@ -58,6 +60,7 @@ def _nodejs_release(
 
 NODEJS_RELEASES = {
     "26.13.0": _nodejs_release(
+        crates_cargo_lock = Label("//nodejs/private/overlays/crates:Cargo.lock"),
         crates_repository_name = "nodejs_crates_26_13_0",
         doc_dependencies_repository_name = "nodejs_doc_dependencies_26_13_0",
         doc_package_lock_sha256 = "b044cacc3ef141d3a3bc1f00cc13429bb34aa60ae942c069ca8934b99020089b",
