@@ -285,97 +285,40 @@ nodejs_v8_repository = repository_rule(
     },
 )
 
-_CRATES_IO_SOURCE_LINE = 'source = "registry+https://github.com/rust-lang/crates.io-index"'
-_HEX_DIGITS = {
-    "0": True,
-    "1": True,
-    "2": True,
-    "3": True,
-    "4": True,
-    "5": True,
-    "6": True,
-    "7": True,
-    "8": True,
-    "9": True,
-    "a": True,
-    "b": True,
-    "c": True,
-    "d": True,
-    "e": True,
-    "f": True,
-}
-
-def _is_sha256_hex(value):
-    if len(value) != 64:
-        return False
-    for index in range(len(value)):
-        if value[index] not in _HEX_DIGITS:
-            return False
-    return True
+_CRATES_IO_SOURCE = 'source = "registry+https://github.com/rust-lang/crates.io-index"'
+_HEX_DIGITS = "0123456789abcdef"
 
 def _install_checksummed_cargo_lock(repository_ctx):
-    # Node.js ships a checksum-free Cargo.lock alongside vendored crates.
-    # Install the verified checksummed overlay so rules_rs resolves reproducible
-    # crates.io repositories instead of local path patches.
     upstream_lines = repository_ctx.read("Cargo.lock").splitlines()
-    overlay_lines = repository_ctx.read(repository_ctx.attr.cargo_lock).splitlines()
-
-    stripped_lines = []
+    overlay = repository_ctx.read(repository_ctx.attr.cargo_lock)
+    stripped = []
     expect_checksum = False
-    for line in overlay_lines:
+    for line in overlay.splitlines():
         if expect_checksum:
-            if not (line.startswith('checksum = "') and line.endswith('"')):
-                fail(
-                    "Expected a crates.io checksum line in {}; regenerate with: bazel run //tools/crates_lock:generate".format(
-                        repository_ctx.attr.cargo_lock,
-                    ),
-                )
-            checksum = line[len('checksum = "'):-1]
-            if not _is_sha256_hex(checksum):
-                fail(
-                    "Invalid SHA-256 checksum {} in {}".format(
-                        repr(checksum),
-                        repository_ctx.attr.cargo_lock,
-                    ),
-                )
+            checksum = line.removeprefix('checksum = "').removesuffix('"')
+            if (
+                not line.startswith('checksum = "') or
+                not line.endswith('"') or
+                len(checksum) != 64 or
+                not all([c in _HEX_DIGITS for c in checksum.elems()])
+            ):
+                fail("Invalid crates.io checksum in {}".format(repository_ctx.attr.cargo_lock))
             expect_checksum = False
             continue
-
         if line.startswith("checksum = "):
-            fail(
-                "Unexpected checksum line in {}: {}".format(
-                    repository_ctx.attr.cargo_lock,
-                    repr(line),
-                ),
-            )
+            fail("Unexpected checksum line in {}".format(repository_ctx.attr.cargo_lock))
+        if line.startswith("source = ") and line != _CRATES_IO_SOURCE:
+            fail("Unsupported crate source in {}: {}".format(repository_ctx.attr.cargo_lock, line))
+        stripped.append(line)
+        expect_checksum = (line == _CRATES_IO_SOURCE)
 
-        if line.startswith("source = ") and line != _CRATES_IO_SOURCE_LINE:
-            fail(
-                "Unsupported crate source in {}: {}".format(
-                    repository_ctx.attr.cargo_lock,
-                    repr(line),
-                ),
-            )
-
-        stripped_lines.append(line)
-        if line == _CRATES_IO_SOURCE_LINE:
-            expect_checksum = True
-
-    if expect_checksum:
+    if expect_checksum or stripped != upstream_lines:
         fail(
-            "Missing trailing crates.io checksum line in {}; regenerate with: bazel run //tools/crates_lock:generate".format(
+            "{} does not match upstream deps/crates/Cargo.lock; regenerate with: bazel run //tools/crates_lock:generate".format(
                 repository_ctx.attr.cargo_lock,
             ),
         )
-
-    if stripped_lines != upstream_lines:
-        fail(
-            "Checked-in {} does not match upstream deps/crates/Cargo.lock; regenerate with: bazel run //tools/crates_lock:generate".format(
-                repository_ctx.attr.cargo_lock,
-            ),
-        )
-
-    repository_ctx.file("Cargo.lock", "\n".join(overlay_lines) + "\n")
+    repository_ctx.file("Cargo.lock", overlay)
 
 def _nodejs_crates_repository_impl(repository_ctx):
     repository_ctx.download_and_extract(

@@ -195,11 +195,6 @@ filegroup(
 )
 
 filegroup(
-    name = "crates_vendor_sources",
-    srcs = glob(["deps/crates/vendor/**"]),
-)
-
-filegroup(
     name = "configure_audit_sources",
     srcs = [
         "common.gypi",

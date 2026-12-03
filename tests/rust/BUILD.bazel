@@ -11,9 +11,9 @@ py_test(
     name = "crates_lock_test",
     srcs = ["crates_lock_test.py"],
     args = [
-        "--crates-lock=$(rootpath @nodejs_crates_26_13_0//:Cargo.lock)",
-        "--crates-manifest=$(rootpath @nodejs_crates_26_13_0//:Cargo.toml)",
-        "--upstream-lock=$(rootpath @nodejs_26_13_0//:deps/crates/Cargo.lock)",
+        "$(rootpath @nodejs_crates_26_13_0//:Cargo.lock)",
+        "$(rootpath @nodejs_crates_26_13_0//:Cargo.toml)",
+        "$(rootpath @nodejs_26_13_0//:deps/crates/Cargo.lock)",
     ],
     data = [
         "@nodejs_26_13_0//:deps/crates/Cargo.lock",

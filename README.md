@@ -100,17 +100,8 @@ hermetic `@bzip2//:bzip2` executable. The stream is not a tar archive and
 cannot be extracted by `bsdtar`.
 
 `@nodejs_crates_26_13_0` contains Node.js's Cargo manifests, vendored Temporal
-C++ bindings, and a checksummed `Cargo.lock` overlay
-(`nodejs/private/overlays/crates/Cargo.lock`) verified byte-for-byte against
-Node.js's vendored crates so `@nodejs_crates` fetches reproducible crate
-repositories from crates.io via `rules_rs` 0.0.86 and the pinned Rust 1.92.0
-toolchain for all six target platforms. Regenerate or verify the checksummed
-lockfile with:
-
-```console
-bazel run //tools/crates_lock:generate
-bazel run //tools/crates_lock:generate -- --check
-```
+C++ bindings, and a checksummed `Cargo.lock` overlay. `@nodejs_crates` uses
+`rules_rs` 0.0.86 and the pinned Rust 1.92.0 toolchain for all six target platforms.
 
 ## Release archives
 
