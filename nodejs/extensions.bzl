@@ -68,6 +68,7 @@ def _nodejs_impl(module_ctx):
         nodejs_crates_repository(
             name = release.crates_repository_name,
             build_file = _CRATES_BUILD_FILE,
+            cargo_lock = release.crates_cargo_lock,
             sha256 = release.sha256,
             strip_prefix = release.crates_strip_prefix,
             urls = release.urls,

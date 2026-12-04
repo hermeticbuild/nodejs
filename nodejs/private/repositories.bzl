@@ -285,22 +285,40 @@ nodejs_v8_repository = repository_rule(
     },
 )
 
-def _use_vendored_crates(repository_ctx):
-    patches = ["", "[patch.crates-io]"]
-    for directory in sorted(repository_ctx.path("vendor").readdir(), key = str):
-        manifest = repository_ctx.read(directory.get_child("Cargo.toml"))
-        package = manifest.split("[package]\n", 1)[1].split("\n[", 1)[0]
-        name = package.split('name = "', 1)[1].split('"', 1)[0]
-        patches.append('{} = {{ path = "vendor/{}" }}'.format(name, directory.basename))
-    repository_ctx.file("Cargo.toml", repository_ctx.read("Cargo.toml") + "\n".join(patches) + "\n")
+_CRATES_IO_SOURCE = 'source = "registry+https://github.com/rust-lang/crates.io-index"'
+_HEX_DIGITS = "0123456789abcdef"
 
-    # Node ships checksum-free vendored crates; resolve them as local packages.
-    lockfile = repository_ctx.read("Cargo.lock")
-    repository_ctx.file("Cargo.lock", "\n".join([
-        line
-        for line in lockfile.split("\n")
-        if not line.startswith("source = ")
-    ]))
+def _install_checksummed_cargo_lock(repository_ctx):
+    upstream_lines = repository_ctx.read("Cargo.lock").splitlines()
+    overlay = repository_ctx.read(repository_ctx.attr.cargo_lock)
+    stripped = []
+    expect_checksum = False
+    for line in overlay.splitlines():
+        if expect_checksum:
+            checksum = line.removeprefix('checksum = "').removesuffix('"')
+            if (
+                not line.startswith('checksum = "') or
+                not line.endswith('"') or
+                len(checksum) != 64 or
+                not all([c in _HEX_DIGITS for c in checksum.elems()])
+            ):
+                fail("Invalid crates.io checksum in {}".format(repository_ctx.attr.cargo_lock))
+            expect_checksum = False
+            continue
+        if line.startswith("checksum = "):
+            fail("Unexpected checksum line in {}".format(repository_ctx.attr.cargo_lock))
+        if line.startswith("source = ") and line != _CRATES_IO_SOURCE:
+            fail("Unsupported crate source in {}: {}".format(repository_ctx.attr.cargo_lock, line))
+        stripped.append(line)
+        expect_checksum = (line == _CRATES_IO_SOURCE)
+
+    if expect_checksum or stripped != upstream_lines:
+        fail(
+            "{} does not match upstream deps/crates/Cargo.lock; regenerate with: bazel run //tools/crates_lock:generate".format(
+                repository_ctx.attr.cargo_lock,
+            ),
+        )
+    repository_ctx.file("Cargo.lock", overlay)
 
 def _nodejs_crates_repository_impl(repository_ctx):
     repository_ctx.download_and_extract(
@@ -312,18 +330,20 @@ def _nodejs_crates_repository_impl(repository_ctx):
         ".cargo/config.toml",
         "Cargo.lock",
         "Cargo.toml",
-        "vendor/temporal_capi-v0_2/Cargo.toml",
-        "vendor/temporal_rs-v0_2/Cargo.toml",
+        "src/lib.rs",
+        "vendor/temporal_capi-v0_2/bindings/cpp",
     ]:
         if not repository_ctx.path(path).exists:
             fail("Node.js Rust crates are missing {}".format(path))
-    _use_vendored_crates(repository_ctx)
-    repository_ctx.symlink(repository_ctx.attr.build_file, "BUILD.bazel")
+    _install_checksummed_cargo_lock(repository_ctx)
+    repository_ctx.file("BUILD.bazel", repository_ctx.read(repository_ctx.attr.build_file))
+    return repository_ctx.repo_metadata(reproducible = True)
 
 nodejs_crates_repository = repository_rule(
     implementation = _nodejs_crates_repository_impl,
     attrs = {
         "build_file": attr.label(mandatory = True, allow_single_file = True),
+        "cargo_lock": attr.label(mandatory = True, allow_single_file = True),
         "sha256": attr.string(mandatory = True),
         "strip_prefix": attr.string(mandatory = True),
         "urls": attr.string_list(mandatory = True),

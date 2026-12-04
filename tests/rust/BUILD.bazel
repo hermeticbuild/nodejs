@@ -1,7 +1,23 @@
+load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_rs//rs:rust_test.bzl", "rust_test")
 
 rust_test(
     name = "rust_toolchain_test",
     srcs = ["rust_toolchain_test.rs"],
     edition = "2021",
+)
+
+py_test(
+    name = "crates_lock_test",
+    srcs = ["crates_lock_test.py"],
+    args = [
+        "$(rootpath @nodejs_crates_26_13_0//:Cargo.lock)",
+        "$(rootpath @nodejs_crates_26_13_0//:Cargo.toml)",
+        "$(rootpath @nodejs_26_13_0//:deps/crates/Cargo.lock)",
+    ],
+    data = [
+        "@nodejs_26_13_0//:deps/crates/Cargo.lock",
+        "@nodejs_crates_26_13_0//:Cargo.lock",
+        "@nodejs_crates_26_13_0//:Cargo.toml",
+    ],
 )

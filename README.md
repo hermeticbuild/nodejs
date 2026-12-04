@@ -99,8 +99,8 @@ archive stores that file as a raw bzip2 stream, so the build uses the
 hermetic `@bzip2//:bzip2` executable. The stream is not a tar archive and
 cannot be extracted by `bsdtar`.
 
-`@nodejs_crates_26_13_0` contains Node.js's Cargo manifests, lockfile, and
-vendored crates, exposed through local Cargo patches. `@nodejs_crates` uses
+`@nodejs_crates_26_13_0` contains Node.js's Cargo manifests, vendored Temporal
+C++ bindings, and a checksummed `Cargo.lock` overlay. `@nodejs_crates` uses
 `rules_rs` 0.0.86 and the pinned Rust 1.92.0 toolchain for all six target platforms.
 
 ## Release archives

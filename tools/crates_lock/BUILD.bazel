@@ -1,0 +1,10 @@
+load("@rules_python//python:defs.bzl", "py_binary")
+
+py_binary(
+    name = "generate",
+    srcs = ["generate.py"],
+    args = ["--cargo-lock=$(rootpath @nodejs_26_13_0//:deps/crates/Cargo.lock)"],
+    data = ["@nodejs_26_13_0//:deps/crates/Cargo.lock"],
+    main = "generate.py",
+    tags = ["manual"],
+)

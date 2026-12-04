@@ -176,6 +176,7 @@ exports_files([
     "bazel/release_metadata.json",
     "common.gypi",
     "configure.py",
+    "deps/crates/Cargo.lock",
     "deps/openssl/config/archs/darwin64-arm64-cc/no-asm/openssl.gypi",
     "deps/openssl/config/archs/darwin64-x86_64-cc/no-asm/openssl.gypi",
     "deps/openssl/config/archs/linux-aarch64/no-asm/openssl.gypi",
